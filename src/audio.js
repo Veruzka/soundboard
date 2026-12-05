@@ -68,6 +68,12 @@ export function stopVoice(voice, fade = 0.04) {
   try { voice.src.stop(t + fade + 0.01); } catch {}
 }
 
+// Change the speed (and pitch) of a playing voice, smoothly.
+export function setRate(voice, rate) {
+  if (!voice || voice.ended) return;
+  voice.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.03);
+}
+
 export function stopSound(id) {
   for (const v of voices) if (v.id === id) stopVoice(v);
 }

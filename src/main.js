@@ -1,5 +1,5 @@
 // One page: worlds are rows, movements are columns, every sound is a pad.
-import { load, play, stopVoice, stopSound, stopAll as stopAllAudio, setMasterVolume, getBuffer, unlockOnFirstGesture } from './audio.js';
+import { load, play, stopVoice, stopSound, stopAll as stopAllAudio, setMasterVolume, setRate, getBuffer, unlockOnFirstGesture } from './audio.js';
 import { Repeater, atAudioTime, createTapTempo } from './scheduler.js';
 import { Scrubber } from './feetup.js';
 import { buildBoard } from './library.js';
@@ -29,8 +29,7 @@ const entries = []; // every pad
 const keyMap = new Map(); // key -> pad entry
 const scrubbers = []; // feet-up sliders
 const demoAudios = [];
-let repeatMode = false;
-let repeatSet = []; // pads cycling in repeat mode
+const steploops = []; // step-loop pads (each has its own Repeater)
 
 // ---------- triggering ----------
 function flash(node, color) {
@@ -56,88 +55,51 @@ function trigger(entry, when = 0) {
   play(id, { when });
 }
 
-function toggleLoop(entry) {
-  if (entry.voice && !entry.voice.ended) {
-    stopVoice(entry.voice, 0.15);
-    entry.voice = null;
+const rateOf = (entry) => entry.speed?.rate ?? 1;
+const isPlaying = (entry) => entry.voice && !entry.voice.ended;
+
+function stopEntry(entry) {
+  stopVoice(entry.voice, 0.15);
+  entry.voice = null;
+  entry.el.classList.remove('on');
+}
+
+// Loops and start/stop sounds: press to start, press again to stop.
+function toggleVoice(entry, loop) {
+  if (isPlaying(entry)) return stopEntry(entry);
+  const voice = play(entry.sounds[0].id, { loop, fadeIn: 0.02, rate: rateOf(entry) });
+  if (!voice) return;
+  entry.voice = voice;
+  voice.onended = () => {
+    if (entry.voice === voice) entry.voice = null;
+    entry.el.classList.remove('on');
+  };
+  entry.el.classList.add('on');
+}
+
+// Step loop: repeats the single step sound at the tempo of its slider.
+function toggleStepLoop(entry) {
+  if (entry.repeater.running) {
+    entry.repeater.stop();
     entry.el.classList.remove('on');
     return;
   }
-  entry.voice = play(entry.sounds[0].id, { loop: true, fadeIn: 0.02 });
-  if (entry.voice) {
-    entry.voice.onended = () => entry.el.classList.remove('on');
-    entry.el.classList.add('on');
-  }
+  entry.repeater.start();
+  entry.el.classList.add('on');
 }
 
 function press(entry) {
   if (entry.loading) return;
-  if (entry.kind === 'loop') return toggleLoop(entry);
-  if (repeatMode) return toggleRepeat(entry);
+  if (entry.kind === 'loop') return toggleVoice(entry, true);
+  if (entry.kind === 'toggle') return toggleVoice(entry, false);
+  if (entry.kind === 'steploop') return toggleStepLoop(entry);
   trigger(entry);
   flash(entry.el);
 }
 
-// ---------- repeat mode ----------
-const repeater = new Repeater((when, step) => {
-  if (!repeatSet.length) return;
-  const entry = repeatSet[step % repeatSet.length];
-  trigger(entry, when);
-  atAudioTime(when, () => {
-    flash(entry.el);
-    flash($('#beat'));
-  });
-});
-
-function toggleRepeat(entry) {
-  if (repeatSet.includes(entry)) {
-    repeatSet = repeatSet.filter((e) => e !== entry);
-    entry.el.classList.remove('repeating');
-  } else {
-    repeatSet.push(entry);
-    entry.el.classList.add('repeating');
-  }
-  if (repeatSet.length && !repeater.running) repeater.start();
-  if (!repeatSet.length) repeater.stop();
-  renderRepeatList();
-}
-
-function stopRepeat() {
-  repeater.stop();
-  repeatSet.forEach((e) => e.el.classList.remove('repeating'));
-  repeatSet = [];
-  renderRepeatList();
-}
-
-function renderRepeatList() {
-  const list = $('#repeat-list');
-  list.replaceChildren(
-    ...(repeatSet.length
-      ? repeatSet.map((e) => el('span', 'chip', `<i style="background:${e.color}"></i>${e.label}`))
-      : [el('span', 'muted', repeatMode ? 'Click a pad to repeat it. Click more to alternate (left/right foot).' : 'Off')]),
-  );
-  $('#repeat-stop').hidden = !repeatSet.length;
-}
-
-function setRepeatMode(on) {
-  repeatMode = on;
-  document.body.classList.toggle('repeat-mode', on);
-  $('#repeat-toggle').setAttribute('aria-pressed', on);
-  if (!on) stopRepeat();
-  renderRepeatList();
-}
-
-function setTempo(bpm) {
-  bpm = Math.max(30, Math.min(220, Math.round(bpm)));
-  repeater.setTempo(bpm);
-  $('#tempo').value = bpm;
-  $('#tempo-value').textContent = bpm;
-}
-const tap = createTapTempo(setTempo);
-
 // ---------- stop everything ----------
 function stopEverything() {
-  stopRepeat();
+  steploops.forEach((e) => e.repeater.stop());
   stopAllAudio();
   for (const e of entries) {
     e.voice = null;
@@ -153,11 +115,11 @@ function renderPad(pad, row) {
   const node = el('button', `pad ${pad.main ? 'main' : 'small'} ${pad.kind} loading`);
   node.type = 'button';
   node.style.setProperty('--world', row.color);
-  const title = `${row.name} · ${pad.label}${pad.kind === 'loop' ? ' (loop: press to start/stop)' : ''}${pad.key ? ` · key ${pad.key.toUpperCase()}` : ''}`;
+  const title = `${row.name} · ${pad.label}${['loop', 'toggle', 'steploop'].includes(pad.kind) ? ' (press to start / stop)' : ''}${pad.key ? ` · key ${pad.key.toUpperCase()}` : ''}`;
   node.title = title;
   node.setAttribute('aria-label', title);
   node.innerHTML = `
-    <span class="disc">${pad.shape ? GLYPH[pad.shape] : ''}${pad.kind === 'loop' ? '<b class="loop-mark">∞</b>' : ''}${pad.key ? `<kbd>${pad.key.toUpperCase()}</kbd>` : ''}</span>
+    <span class="disc">${pad.shape ? GLYPH[pad.shape] : ''}${pad.kind === 'loop' ? '<b class="loop-mark">∞</b>' : ''}${pad.kind === 'steploop' ? '<b class="loop-mark">↻</b>' : ''}${pad.key ? `<kbd>${pad.key.toUpperCase()}</kbd>` : ''}</span>
     <span class="label">${pad.label}${pad.sub ? `<small>${pad.sub}</small>` : ''}</span>`;
   entry.el = node;
   entry.subEl = node.querySelector('small');
@@ -167,9 +129,109 @@ function renderPad(pad, row) {
   });
   // Keyboard users (Tab + Enter/Space) still work via click without a pointer.
   node.addEventListener('click', (e) => e.detail === 0 && press(entry));
+  if (pad.kind === 'steploop') {
+    entry.repeater = new Repeater((when) => {
+      play(entry.sounds[0].id, { when });
+      atAudioTime(when, () => flash(entry.el));
+    });
+    steploops.push(entry);
+  }
   entries.push(entry);
   if (pad.key) keyMap.set(pad.key, entry);
   return entry;
+}
+
+// Speed shared by the pads of one cell; moving it changes sounds already playing.
+function makeSpeedGroup(entries) {
+  const group = { rate: 1, entries };
+  entries.forEach((e) => (e.speed = group));
+  group.set = (rate) => {
+    group.rate = rate;
+    entries.forEach((e) => setRate(e.voice, rate));
+  };
+  return group;
+}
+// Slider position -1..1 maps to 0.5×..2× (the middle is normal speed).
+const posToRate = (x) => 2 ** x;
+const fmtRate = (r) => `${r.toFixed(2).replace(/0$/, '')}×`;
+
+function speedControl(group) {
+  const wrap = el('label', 'ctl', `<span>Speed</span>
+    <input class="hfader mini" type="range" min="-1" max="1" step="0.01" value="0" />
+    <output>1.0×</output>`);
+  const input = wrap.querySelector('input');
+  const out = wrap.querySelector('output');
+  input.addEventListener('input', () => {
+    const r = posToRate(+input.value);
+    group.set(r);
+    out.textContent = fmtRate(r);
+  });
+  input.addEventListener('dblclick', () => { input.value = 0; input.dispatchEvent(new Event('input')); });
+  input.title = 'Faster / slower (double-click for normal speed)';
+  return wrap;
+}
+
+function tempoControl(entry) {
+  const wrap = el('div', 'ctl tempo-ctl', `<label><span>Tempo</span>
+    <input class="hfader mini" type="range" min="40" max="200" step="1" value="100" /></label>
+    <output><b>100</b>/min</output>
+    <button type="button" class="tap-mini" title="Tap along with the steps to set the tempo">Tap</button>`);
+  const input = wrap.querySelector('input');
+  const out = wrap.querySelector('b');
+  const set = (bpm) => {
+    bpm = Math.max(40, Math.min(200, Math.round(bpm)));
+    entry.repeater.setTempo(bpm);
+    input.value = bpm;
+    out.textContent = bpm;
+  };
+  set(100);
+  input.addEventListener('input', () => set(+input.value));
+  const tap = createTapTempo(set);
+  wrap.querySelector('.tap-mini').addEventListener('pointerdown', (e) => {
+    tap();
+    flash(e.currentTarget);
+  });
+  return wrap;
+}
+
+// Vertical speed fader for Feet up (same look as the old rise slider).
+function vSpeedControl(group, row) {
+  const wrap = el('div', 'feetup');
+  wrap.style.setProperty('--world', row.color);
+  const fader = el('div', 'vfader speed', '<div class="slot"><div class="fill"></div><div class="mid"></div></div><div class="cap"></div>');
+  fader.tabIndex = 0;
+  fader.setAttribute('role', 'slider');
+  fader.setAttribute('aria-label', `${row.name} feet-up speed`);
+  fader.title = 'Faster / slower (double-click for normal speed)';
+  const fill = fader.querySelector('.fill');
+  const cap = fader.querySelector('.cap');
+  const out = el('output', 'vspeed-out', '1.0×');
+  let pos = 0.5; // 0..1, 0.5 = normal speed
+  const setPos = (v) => {
+    pos = Math.max(0, Math.min(1, v));
+    const r = posToRate(pos * 2 - 1);
+    group.set(r);
+    cap.style.bottom = `calc(${pos} * (100% - var(--cap-h)))`;
+    fill.style.height = `${pos * 100}%`;
+    out.textContent = fmtRate(r);
+    fader.setAttribute('aria-valuetext', out.textContent);
+  };
+  setPos(0.5);
+  const fromPointer = (e) => {
+    const r = fader.getBoundingClientRect();
+    setPos(1 - (e.clientY - r.top) / r.height);
+  };
+  fader.addEventListener('pointerdown', (e) => { fader.setPointerCapture(e.pointerId); fromPointer(e); });
+  fader.addEventListener('pointermove', (e) => fader.hasPointerCapture(e.pointerId) && fromPointer(e));
+  fader.addEventListener('dblclick', () => setPos(0.5));
+  fader.addEventListener('keydown', (e) => {
+    const step = { ArrowUp: 0.05, ArrowDown: -0.05 }[e.key];
+    if (step == null) return;
+    e.preventDefault();
+    setPos(pos + step);
+  });
+  wrap.append(el('div', 'fader-caption plain', 'Speed'), fader, out);
+  return wrap;
 }
 
 function renderFeetUp(cell, row, container) {
@@ -257,10 +319,17 @@ function renderBoard(board) {
     for (const c of board.columns) {
       const cell = row.cells[c.id];
       const node = el('div', `cell col-${c.id}`);
-      if (c.id === 'feetup') renderFeetUp(cell, row, node);
+      if (c.id === 'feetup' && cell.control !== 'vspeed') renderFeetUp(cell, row, node);
       const pads = el('div', 'pads');
-      cell.pads.forEach((p) => pads.append(renderPad(p, row).el));
+      const cellEntries = cell.pads.map((p) => renderPad(p, row));
+      cellEntries.forEach((e) => pads.append(e.el));
+      if (cell.control === 'vspeed') node.append(vSpeedControl(makeSpeedGroup(cellEntries), row));
       node.append(pads);
+      if (cell.control === 'speed') node.append(speedControl(makeSpeedGroup(cellEntries)));
+      if (cell.control === 'tempo') {
+        const loop = cellEntries.find((e) => e.kind === 'steploop');
+        if (loop) node.append(tempoControl(loop));
+      }
       grid.append(node);
     }
   }
@@ -317,10 +386,6 @@ async function loadAll() {
 // ---------- controls ----------
 $('#stop-all').addEventListener('pointerdown', stopEverything);
 $('#volume').addEventListener('input', (e) => setMasterVolume(+e.target.value));
-$('#tempo').addEventListener('input', (e) => setTempo(+e.target.value));
-$('#tap').addEventListener('pointerdown', tap);
-$('#repeat-toggle').addEventListener('pointerdown', () => setRepeatMode(!repeatMode));
-$('#repeat-stop').addEventListener('pointerdown', stopRepeat);
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -328,10 +393,6 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'escape') return stopEverything();
   if (e.repeat) return;
-  if (k === ' ') { e.preventDefault(); return tap(); }
-  if (k === 'l') return setRepeatMode(!repeatMode);
-  if (k === '[' || k === '-') return setTempo(repeater.bpm - 4);
-  if (k === ']' || k === '=') return setTempo(repeater.bpm + 4);
   const entry = keyMap.get(k);
   if (entry) { e.preventDefault(); press(entry); }
 });
@@ -344,8 +405,6 @@ async function init() {
   boardData = buildBoard(await res.json());
   renderBoard(boardData);
   renderDemos(boardData.demos);
-  setTempo(100);
-  renderRepeatList();
   loadAll();
 }
 init();

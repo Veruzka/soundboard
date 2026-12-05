@@ -2,11 +2,11 @@
 // Sorting is by file name, so new files land in the right column without code changes.
 
 export const COLUMNS = [
-  { id: 'step', name: 'Step', hint: 'step · tiptoe' },
-  { id: 'run', name: 'Run', hint: 'run · rustle' },
-  { id: 'jump', name: 'Jump', hint: 'jump · take-off · land' },
+  { id: 'step', name: 'Step', hint: 'single step · step loop' },
+  { id: 'run', name: 'Run', hint: 'press to start / stop' },
+  { id: 'jump', name: 'Jump', hint: 'jump · take-off' },
   { id: 'kick', name: 'Kick', hint: '' },
-  { id: 'feetup', name: 'Feet up', hint: 'slider follows the feet' },
+  { id: 'feetup', name: 'Feet up', hint: 'press to start / stop · speed' },
   { id: 'touch', name: 'Touch & pose', hint: 'touch · pose · together' },
   { id: 'ambient', name: 'Ambience', hint: 'background' },
   { id: 'other', name: 'Other', hint: '' },
@@ -28,6 +28,23 @@ const MAIN = {
 };
 // Keyboard: one row of keys per world, one key per shape.
 const KEY_ROWS = [['1', '2', '3', '4', '5'], ['q', 'w', 'e', 'r', 't'], ['a', 's', 'd', 'f', 'g']];
+
+// Simplified rows: sounds kept in the folders but not shown on the board.
+const HIDE = {
+  '1_ambiguous': ['tui_tiptoe_a', 'tui_tiptoe_b', 'tui_tiptoe_c', 'tui_run_start', 'tui_run_stop', 'tui_land_medium', 'tui_kick_b'],
+  '2_jungle': [
+    'jungle_step_b', 'jungle_step_c', 'jungle_tiptoe_a', 'jungle_tiptoe_b', 'jungle_tiptoe_c',
+    'jungle_run_rustle_a', 'jungle_run_rustle_b', 'jungle_run_rustle_c', 'jungle_run_start', 'jungle_run_stop',
+    'jungle_land_medium', 'jungle_feetup_stop',
+  ],
+};
+// How each row behaves. Rows not listed (Music) keep the original board.
+//   stepLoop: add a "Step loop" pad + tempo slider · runSpeed: speed slider for Run
+//   feetupSpeed: feet-up pads start/stop and share a speed slider (no rise slider)
+const MODE = {
+  '1_ambiguous': { stepLoop: true, runSpeed: true, feetupSpeed: true },
+  '2_jungle': { stepLoop: true, runSpeed: true, feetupSpeed: true },
+};
 
 // Sounds the README says to loop even though the name has no "_loop".
 const FORCE_LOOP = /stand-together/;
@@ -68,12 +85,15 @@ export function buildBoard({ worlds, demos }) {
       color: FALLBACK_COLORS[wi % FALLBACK_COLORS.length],
     };
     const main = MAIN[w.dir] ?? {};
+    const mode = MODE[w.dir] ?? {};
+    const hide = new Set(HIDE[w.dir] ?? []);
     const cells = Object.fromEntries(COLUMNS.map((c) => [c.id, { pads: [], builds: [] }]));
     const sequences = new Map();
 
     for (const f of w.files) {
       const base = f.path.split('/').pop();
       const lower = base.toLowerCase();
+      if (hide.has(lower.replace(/\.[a-z0-9]+$/, ''))) continue;
       const sound = { id: `${w.dir}/${f.path}`, url: f.url };
 
       // step_kid-A_1..5: one pad that plays the next number on each press.
@@ -86,15 +106,19 @@ export function buildBoard({ worlds, demos }) {
       }
 
       const column = columnFor(lower);
-      if (/feetup_build/.test(lower)) {
+      if (/feetup_build/.test(lower) && !mode.feetupSpeed) {
         cells.feetup.builds.push({ ...sound, label: labelFor(base, 'feetup').replace(/ ?build$/i, '') || 'Build' });
         continue;
       }
       const shape = main[base];
+      const isLoop = /_loop\./.test(lower) || FORCE_LOOP.test(lower);
+      let label = labelFor(base, column);
+      if (/feetup_build/.test(lower)) label = 'Rise';
       cells[column].pads.push({
-        kind: /_loop\./.test(lower) || FORCE_LOOP.test(lower) ? 'loop' : 'oneshot',
+        // In speed rows every feet-up sound starts/stops on press.
+        kind: isLoop ? 'loop' : column === 'feetup' && mode.feetupSpeed ? 'toggle' : 'oneshot',
         sounds: [sound],
-        label: labelFor(base, column),
+        label,
         shape,
         main: Boolean(shape),
       });
@@ -116,13 +140,23 @@ export function buildBoard({ worlds, demos }) {
 
     // Main (paper-board) sounds first, then the rest in name order.
     for (const cell of Object.values(cells)) cell.pads.sort((a, b) => b.main - a.main);
+
+    if (mode.stepLoop) {
+      const step = cells.step.pads.find((p) => p.main) ?? cells.step.pads[0];
+      if (step) {
+        cells.step.pads.push({ kind: 'steploop', sounds: step.sounds, label: 'Step loop', main: false });
+        cells.step.control = 'tempo';
+      }
+    }
+    if (mode.runSpeed) cells.run.control = 'speed';
+    if (mode.feetupSpeed) cells.feetup.control = 'vspeed';
     // Keyboard keys for the main sounds.
     for (const cell of Object.values(cells)) {
       for (const pad of cell.pads) {
         if (pad.shape) pad.key = KEY_ROWS[wi]?.[SHAPES.indexOf(pad.shape)];
       }
     }
-    return { id: w.dir, ...meta, cells };
+    return { id: w.dir, ...meta, mode, cells };
   });
 
   const usedColumns = COLUMNS.filter((c) => c.id !== 'other' || rows.some((r) => r.cells.other.pads.length));

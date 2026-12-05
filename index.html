@@ -28,24 +28,6 @@
 
       <main id="board" class="board"></main>
 
-      <footer class="transport">
-        <button id="repeat-toggle" class="repeat-toggle" type="button" aria-pressed="false" title="Repeat mode (L)">
-          <span class="led"></span>Repeat <kbd>L</kbd>
-        </button>
-        <label class="hfader-wrap tempo">
-          <span>Tempo</span>
-          <input id="tempo" class="hfader" type="range" min="30" max="220" step="1" value="100" />
-          <output><b id="tempo-value">100</b> steps/min</output>
-        </label>
-        <button id="tap" class="tap" type="button" title="Tap along with the steps (Space)">Tap<kbd>space</kbd></button>
-        <span id="beat" class="beat led"></span>
-        <div class="repeat-now">
-          <div id="repeat-list" class="repeat-list"></div>
-          <button id="repeat-stop" class="repeat-stop" type="button" hidden>Stop repeat</button>
-        </div>
-        <span class="keys-hint"><kbd>[</kbd><kbd>]</kbd> tempo</span>
-      </footer>
-
       <section id="demos" class="demos"><h4>Demos</h4></section>
     </div>
     <script type="module" src="/src/main.js"></script>
