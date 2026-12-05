@@ -49,6 +49,16 @@ Superpowers row (extra theme, not on the paper-board test):
 
 Esc = stop all
 
+## Loudness
+
+Every sound is made loud enough for playing outdoors when it loads (`src/loudness.js`); the files are not changed.
+- **Bass helper:** very bassy sounds (e.g. Ambiguous step, ~100% below 200 Hz) are almost silent on laptop
+  speakers. Overtones of the same thump are added, so small speakers can play it.
+- **Even levels:** each sound is measured as a small speaker would play it and brought to the same level
+  (`TARGET_DB` in `src/main.js`: action sounds −10 dB, loops −12, ambience −15).
+- A soft clip and a limiter keep loud peaks and overlapping sounds from crackling.
+- Check the levels in the browser console with `__soundboard.loudness()`.
+
 ## Sounds
 
 The library lives in `public/sounds-by-action/` (one folder per world, `demos/` for listening only).

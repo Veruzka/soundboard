@@ -1,5 +1,5 @@
 // One page: worlds are rows, movements are columns, every sound is a pad.
-import { ctx, load, play, stopVoice, stopSound, stopAll as stopAllAudio, setMasterVolume, setRate, getBuffer, unlockOnFirstGesture } from './audio.js';
+import { ctx, load, loudnessInfo, play, stopVoice, stopSound, stopAll as stopAllAudio, setMasterVolume, setRate, getBuffer, unlockOnFirstGesture } from './audio.js';
 import { Repeater, atAudioTime, createTapTempo } from './scheduler.js';
 import { Scrubber } from './feetup.js';
 import { buildBoard } from './library.js';
@@ -20,6 +20,11 @@ const GLYPH = {
   wave: '<svg viewBox="0 0 24 24"><path d="M2 12c2.5-5 5-5 7.5 0s5 5 7.5 0 3.7-4 5-2" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>',
 };
 const COLUMN_WEIGHT = { step: 1.0, run: 0.7, jump: 1.0, kick: 0.8, feetup: 1.9, touch: 1.6, ambient: 0.8, other: 1 };
+// Target level per sound on a small speaker (dB). Set loud for playing outdoors:
+// action sounds loudest, loops and ambience just under them.
+const TARGET_DB = { action: -10, loop: -12, ambient: -15 };
+const targetFor = (entry) =>
+  entry.column === 'ambient' ? TARGET_DB.ambient : entry.kind === 'loop' ? TARGET_DB.loop : TARGET_DB.action;
 const CUT_LONGER_THAN = 1.2; // seconds: longer one-shots restart instead of stacking
 
 unlockOnFirstGesture();
@@ -333,6 +338,7 @@ function renderBoard(board) {
       if (c.id === 'feetup' && cell.control !== 'vspeed') renderFeetUp(cell, row, node);
       const pads = el('div', 'pads');
       const cellEntries = cell.pads.map((p) => renderPad(p, row));
+      cellEntries.forEach((e) => (e.column = c.id));
       cellEntries.forEach((e) => pads.append(e.el));
       if (cell.control === 'vspeed') node.append(vSpeedControl(makeSpeedGroup(cellEntries), row));
       node.append(pads);
@@ -379,16 +385,16 @@ async function loadAll() {
   let failed = 0;
   const tick = () => (status.textContent = `Loading sounds ${done}/${total}…`);
   tick();
-  const one = (s) => load(s).catch((err) => { failed++; console.warn(err); }).finally(() => { done++; tick(); });
+  const one = (s, target) => load(s, target).catch((err) => { failed++; console.warn(err); }).finally(() => { done++; tick(); });
 
   await Promise.all([
     ...entries.map(async (e) => {
-      await Promise.all(e.sounds.map(one));
+      await Promise.all(e.sounds.map((s) => one(s, targetFor(e))));
       e.loading = false;
       e.el.classList.remove('loading');
       if (e.sounds.some((s) => !getBuffer(s.id))) e.el.classList.add('error');
     }),
-    ...builds.map(one),
+    ...builds.map((s) => one(s, TARGET_DB.action)),
   ]);
   const empty = entries.filter((e) => e.placeholder).length;
   status.textContent = failed
@@ -410,6 +416,9 @@ window.addEventListener('keydown', (e) => {
   const entry = keyMap.get(k);
   if (entry) { e.preventDefault(); press(entry); }
 });
+
+// For checking levels in the browser console: __soundboard.loudness()
+window.__soundboard = { loudness: () => Object.fromEntries(loudnessInfo) };
 
 // ---------- start ----------
 let boardData;

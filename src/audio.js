@@ -1,8 +1,23 @@
+import { prepare, softClip } from './loudness.js';
+
 // Low-latency playback: every sound is decoded once into an AudioBuffer,
 // then each trigger is a cheap BufferSource started immediately.
 export const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
 export const master = ctx.createGain();
-master.connect(ctx.destination);
+// Safety limiter: levels are evened out per sound, so short peaks and overlapping
+// sounds can go over full scale; this catches them instead of letting them distort.
+const limiter = ctx.createDynamicsCompressor();
+limiter.threshold.value = -3;
+limiter.knee.value = 3;
+limiter.ratio.value = 20;
+limiter.attack.value = 0.002;
+limiter.release.value = 0.15;
+// Last guard (volume above 100% or many sounds at once): round off anything the
+// limiter lets through instead of hard-clipping.
+const guard = ctx.createWaveShaper();
+guard.curve = Float32Array.from({ length: 2049 }, (_, i) => softClip(((i - 1024) / 1024) * 1.5));
+guard.oversample = '2x';
+master.connect(limiter).connect(guard).connect(ctx.destination);
 
 const buffers = new Map(); // id -> AudioBuffer
 const voices = new Set(); // every playing voice
@@ -13,13 +28,18 @@ export function unlockOnFirstGesture() {
   ['pointerdown', 'keydown'].forEach((e) => window.addEventListener(e, resume, { capture: true }));
 }
 
-export async function load(sound) {
+export const loudnessInfo = new Map(); // id -> what prepare() did (see loudness.js)
+
+/** Fetch, decode and level a sound. targetDb: how loud it should be on a small speaker. */
+export async function load(sound, targetDb = -16) {
   if (buffers.has(sound.id)) return buffers.get(sound.id);
   const res = await fetch(sound.url);
   if (!res.ok) throw new Error(`${res.status} ${sound.url}`);
-  const buf = await ctx.decodeAudioData(await res.arrayBuffer());
-  buffers.set(sound.id, buf);
-  return buf;
+  const decoded = await ctx.decodeAudioData(await res.arrayBuffer());
+  const { buffer, info } = prepare(ctx, decoded, targetDb);
+  buffers.set(sound.id, buffer);
+  loudnessInfo.set(sound.id, info);
+  return buffer;
 }
 
 export const getBuffer = (id) => buffers.get(id);
