@@ -1,0 +1,46 @@
+/* Placeholder look. The real visual style comes from the reference screenshots. */
+:root {
+  --bg: #16161a;
+  --panel: #222228;
+  --pad: #33333c;
+  --text: #f2f2f5;
+  --muted: #9a9aa5;
+  --accent: #ffb020;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+
+.topbar {
+  display: flex; align-items: center; gap: 1rem;
+  padding: 0.75rem 1.25rem; border-bottom: 1px solid #2c2c33;
+}
+.topbar h1 { font-size: 1.1rem; margin: 0; }
+.status { color: var(--muted); font-size: 0.9rem; flex: 1; }
+.volume { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.9rem; }
+.stop-all {
+  background: #c0392b; color: #fff; border: 0; border-radius: 8px;
+  padding: 0.5rem 1rem; font-weight: 600; cursor: pointer;
+}
+
+.board {
+  display: grid; gap: 1rem; padding: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.category { background: var(--panel); border-radius: 14px; padding: 0.9rem; }
+.category h2 { margin: 0 0 0.75rem; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.pads { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
+.pad {
+  aspect-ratio: 1; border: 0; border-radius: 10px; background: var(--pad); color: var(--text);
+  font: inherit; font-size: 0.8rem; padding: 0.4rem; cursor: pointer;
+  user-select: none; touch-action: manipulation;
+}
+.pad:active { transform: scale(0.96); }
+.pad.loading { opacity: 0.4; }
+.pad.error { outline: 2px solid #c0392b; }
+.pad.hit { animation: hit 0.25s ease-out; }
+@keyframes hit { from { background: var(--accent); color: #000; } }
