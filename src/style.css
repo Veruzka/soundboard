@@ -12,7 +12,7 @@
   --plastic: #e9eae4;
   --plastic-lo: #c4c8c0;
   --grey-btn: #b4b9b3;
-  --label-w: 128px;
+  --label-w: 138px;
   --main: clamp(48px, 5.6vh, 62px);
   --small: clamp(32px, 3.9vh, 42px);
   font-family: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
@@ -138,7 +138,7 @@ kbd {
   --world: #fff;
   --glow: var(--world);
   display: flex; flex-direction: column; align-items: center; gap: 4px;
-  width: calc(var(--small) + 22px);
+  width: calc(var(--small) + 20px);
   padding: 0; border: 0; background: none;
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
@@ -180,7 +180,7 @@ kbd {
   font-size: 11px; line-height: 1.15; text-align: center; font-weight: 600;
   color: var(--ink);
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
 .pad.main .label { font-weight: 800; font-size: 12px; }
 .label small { display: block; font-weight: 600; font-size: 10px; color: var(--ink-soft); }
@@ -205,6 +205,17 @@ body.repeat-mode .pad.sequence .disc::after {
 }
 .pad:focus-visible { outline: none; }
 .pad:focus-visible .disc { outline: 2px solid #1c1f1a; outline-offset: 3px; }
+
+/* placeholder pads (a row waiting for its sounds) */
+.pad.placeholder .disc {
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 0 2px rgba(28, 31, 26, 0.35), 0 0 0 3px color-mix(in srgb, var(--world) 60%, transparent);
+  border: 2px dashed rgba(28, 31, 26, 0.35);
+}
+.pad.main.placeholder .disc { box-shadow: inset 0 0 0 3px rgba(28, 31, 26, 0.5), 0 0 0 3px color-mix(in srgb, var(--world) 70%, transparent); }
+.pad.placeholder .disc svg { opacity: 0.45; }
+.pad.placeholder .label { color: var(--ink-soft); }
+.rowhead.placeholder em { font-style: normal; font-weight: 700; color: #3b6f8f; }
 
 /* ---------- feet-up vertical fader ---------- */
 .cell.col-feetup { display: flex; gap: 10px; align-items: flex-start; }

@@ -14,7 +14,7 @@ Open the address it prints (http://localhost:5173). The first click or key press
 
 ## The board
 
-- **Rows are sound worlds** (Ambiguous, Jungle, Music), each with its own colored light.
+- **Rows are sound worlds** (Ambiguous, Jungle, Music, Superpowers), each with its own colored light.
   **Columns are movements** (Step, Run, Jump, Kick, Feet up, Touch & pose, Ambience).
 - **Big black-ringed pads** are the 5 sounds on each paper board, marked with their shape
   (circle, square, triangle, star, wave) and a key.
@@ -32,6 +32,10 @@ Music row (unchanged):
 - **Feet-up slider**: drag it up as the feet rise and the rise sound plays forward with it.
   **↓ Down** resets it. The Kid A / Kid B switch picks the sound.
 
+Superpowers row (waiting for sounds):
+- Laid out like Jungle, with silent dashed pads. Put audio files in `public/sounds-by-action/4_superpowers/`
+  (naming guide in the README there) and reload; the real sounds replace the placeholders.
+
 **Stop all** (Esc) stops every sound, loop and demo.
 
 ## Keys
@@ -41,6 +45,7 @@ Music row (unchanged):
 | Ambiguous | 1 | 2 | 3 | 4 | 5 |
 | Jungle | Q | W | E | R | T |
 | Music | A | S | D | F | G |
+| Superpowers | Z | X | C | V | B |
 
 Esc = stop all
 

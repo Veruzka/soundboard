@@ -19,7 +19,7 @@ const GLYPH = {
   star: '<svg viewBox="0 0 24 24"><path d="m12 2.8 2.7 6 6.5.6-4.9 4.3 1.5 6.4L12 16.8l-5.8 3.3 1.5-6.4-4.9-4.3 6.5-.6z"/></svg>',
   wave: '<svg viewBox="0 0 24 24"><path d="M2 12c2.5-5 5-5 7.5 0s5 5 7.5 0 3.7-4 5-2" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>',
 };
-const COLUMN_WEIGHT = { step: 1.1, run: 1.1, jump: 0.8, kick: 0.85, feetup: 1.7, touch: 1.15, ambient: 0.95, other: 1 };
+const COLUMN_WEIGHT = { step: 1.0, run: 0.85, jump: 0.8, kick: 0.85, feetup: 2.0, touch: 1.35, ambient: 0.95, other: 1 };
 const CUT_LONGER_THAN = 1.2; // seconds: longer one-shots restart instead of stacking
 
 unlockOnFirstGesture();
@@ -90,6 +90,7 @@ function toggleStepLoop(entry) {
 
 function press(entry) {
   if (entry.loading) return;
+  if (entry.placeholder) return flash(entry.el); // no sound yet
   if (entry.kind === 'loop') return toggleVoice(entry, true);
   if (entry.kind === 'toggle') return toggleVoice(entry, false);
   if (entry.kind === 'steploop') return toggleStepLoop(entry);
@@ -112,10 +113,10 @@ function stopEverything() {
 // ---------- rendering ----------
 function renderPad(pad, row) {
   const entry = { ...pad, color: row.color, label: pad.label, next: 0, voice: null, loading: true };
-  const node = el('button', `pad ${pad.main ? 'main' : 'small'} ${pad.kind} loading`);
+  const node = el('button', `pad ${pad.main ? 'main' : 'small'} ${pad.kind} loading${pad.placeholder ? ' placeholder' : ''}`);
   node.type = 'button';
   node.style.setProperty('--world', row.color);
-  const title = `${row.name} · ${pad.label}${['loop', 'toggle', 'steploop'].includes(pad.kind) ? ' (press to start / stop)' : ''}${pad.key ? ` · key ${pad.key.toUpperCase()}` : ''}`;
+  const title = `${row.name} · ${pad.label}${['loop', 'toggle', 'steploop'].includes(pad.kind) ? ' (press to start / stop)' : ''}${pad.key ? ` · key ${pad.key.toUpperCase()}` : ''}${pad.placeholder ? ' · no sound yet' : ''}`;
   node.title = title;
   node.setAttribute('aria-label', title);
   node.innerHTML = `
@@ -312,7 +313,7 @@ function renderBoard(board) {
   }
 
   for (const row of board.rows) {
-    const label = el('div', 'rowhead', `
+    const label = el('div', `rowhead${row.placeholder ? ' placeholder' : ''}`, `
       <span class="led" style="--world:${row.color}"></span>
       <div><h3>${row.name}</h3><span>${row.board}</span>${row.note ? `<em>${row.note}</em>` : ''}</div>`);
     grid.append(label);
@@ -379,7 +380,10 @@ async function loadAll() {
     }),
     ...builds.map(one),
   ]);
-  status.textContent = failed ? `${failed} sound(s) failed to load, see console` : `${entries.length} pads ready`;
+  const empty = entries.filter((e) => e.placeholder).length;
+  status.textContent = failed
+    ? `${failed} sound(s) failed to load, see console`
+    : `${entries.length - empty} pads ready${empty ? ` · ${empty} waiting for sounds` : ''}`;
   status.classList.toggle('ready', !failed);
 }
 

@@ -16,7 +16,13 @@ const WORLD_META = {
   '1_ambiguous': { name: 'Ambiguous', board: 'Board 1', note: 'no name said', color: '#fff4c2' },
   '2_jungle': { name: 'Jungle', board: 'Board 2', note: '“These are jungle sounds.”', color: '#ffb547' },
   '3_music': { name: 'Music', board: 'Board 3', note: 'no name said', color: '#ff8fb8' },
+  '4_superpowers': { name: 'Superpowers', board: 'Board 4', note: 'sounds coming soon', color: '#8fd3ff' },
 };
+
+// Rows that exist before their sounds do: shown as silent placeholder pads
+// copied from another row's layout. Once the folder has audio files, the real sounds take over.
+const PLACEHOLDER_WORLDS = [{ dir: '4_superpowers', template: '2_jungle' }];
+const GENERIC_LABEL = { 'Vine swoosh': 'Swoosh', 'Jungle ambience': 'Ambient 1', 'Rain heavy': 'Ambient 2', 'Rain light': 'Ambient 3' };
 const FALLBACK_COLORS = ['#9fe0ff', '#c6a2ff', '#a6f0a0'];
 
 // The 5 sounds on each paper board (from the library README), in shape order.
@@ -27,7 +33,7 @@ const MAIN = {
   '3_music': { 'seq:step_kid-A': 'circle', 'jump.wav': 'square', 'seq:step_kid-B': 'triangle', 'touch-feet.wav': 'star', 'stand-together_start-beat.wav': 'wave' },
 };
 // Keyboard: one row of keys per world, one key per shape.
-const KEY_ROWS = [['1', '2', '3', '4', '5'], ['q', 'w', 'e', 'r', 't'], ['a', 's', 'd', 'f', 'g']];
+const KEY_ROWS = [['1', '2', '3', '4', '5'], ['q', 'w', 'e', 'r', 't'], ['a', 's', 'd', 'f', 'g'], ['z', 'x', 'c', 'v', 'b']];
 
 // Simplified rows: sounds kept in the folders but not shown on the board.
 const HIDE = {
@@ -44,6 +50,7 @@ const HIDE = {
 const MODE = {
   '1_ambiguous': { stepLoop: true, runSpeed: true, feetupSpeed: true },
   '2_jungle': { stepLoop: true, runSpeed: true, feetupSpeed: true },
+  '4_superpowers': { stepLoop: true, runSpeed: true, feetupSpeed: true },
 };
 
 // Sounds the README says to loop even though the name has no "_loop".
@@ -76,7 +83,29 @@ function demoLabel(file) {
   return `${name.charAt(0).toUpperCase() + name.slice(1)} · ${rest.join(' ')}`;
 }
 
+// A silent copy of a row: same pads, controls and shapes, no sounds.
+function placeholderRow(template, dir, wi) {
+  const cells = {};
+  for (const [id, cell] of Object.entries(template.cells)) {
+    cells[id] = {
+      ...cell,
+      builds: [],
+      pads: cell.pads.map((p) => ({
+        ...p,
+        sounds: [],
+        placeholder: true,
+        label: GENERIC_LABEL[p.label] ?? p.label,
+        key: p.shape ? KEY_ROWS[wi]?.[SHAPES.indexOf(p.shape)] : undefined,
+      })),
+    };
+  }
+  return { id: dir, ...WORLD_META[dir], mode: MODE[dir] ?? {}, cells, placeholder: true };
+}
+
 export function buildBoard({ worlds, demos }) {
+  // Add placeholder worlds that have no sounds yet (missing or empty folder).
+  worlds = worlds.filter((w) => w.files.length || !PLACEHOLDER_WORLDS.some((p) => p.dir === w.dir));
+  const pending = PLACEHOLDER_WORLDS.filter((p) => !worlds.some((w) => w.dir === p.dir));
   const rows = worlds.map((w, wi) => {
     const meta = WORLD_META[w.dir] ?? {
       name: labelFor(w.dir.replace(/^\d+_/, ''), ''),
@@ -158,6 +187,11 @@ export function buildBoard({ worlds, demos }) {
     }
     return { id: w.dir, ...meta, mode, cells };
   });
+
+  for (const p of pending) {
+    const template = rows.find((r) => r.id === p.template);
+    if (template) rows.push(placeholderRow(template, p.dir, rows.length));
+  }
 
   const usedColumns = COLUMNS.filter((c) => c.id !== 'other' || rows.some((r) => r.cells.other.pads.length));
   const demoList = demos.map((d) => ({
