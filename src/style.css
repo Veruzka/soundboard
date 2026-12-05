@@ -309,3 +309,13 @@ body.repeat-mode .pad.sequence .disc::after {
   .pads { gap: 4px 2px; }
   .demos { margin-top: 4px; }
 }
+
+/* narrower laptop screens: slimmer pads so cells keep 2–4 pads per line */
+@media (max-width: 1360px) {
+  :root { --label-w: 118px; }
+  .rowhead { gap: 7px; }
+  .rowhead h3 { font-size: 13.5px; }
+  .pad { width: calc(var(--small) + 14px); }
+  .pad.main { width: calc(var(--main) + 12px); }
+  .label { font-size: 10.5px; }
+}

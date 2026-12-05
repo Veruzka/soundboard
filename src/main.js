@@ -1,5 +1,5 @@
 // One page: worlds are rows, movements are columns, every sound is a pad.
-import { load, play, stopVoice, stopSound, stopAll as stopAllAudio, setMasterVolume, setRate, getBuffer, unlockOnFirstGesture } from './audio.js';
+import { ctx, load, play, stopVoice, stopSound, stopAll as stopAllAudio, setMasterVolume, setRate, getBuffer, unlockOnFirstGesture } from './audio.js';
 import { Repeater, atAudioTime, createTapTempo } from './scheduler.js';
 import { Scrubber } from './feetup.js';
 import { buildBoard } from './library.js';
@@ -19,7 +19,7 @@ const GLYPH = {
   star: '<svg viewBox="0 0 24 24"><path d="m12 2.8 2.7 6 6.5.6-4.9 4.3 1.5 6.4L12 16.8l-5.8 3.3 1.5-6.4-4.9-4.3 6.5-.6z"/></svg>',
   wave: '<svg viewBox="0 0 24 24"><path d="M2 12c2.5-5 5-5 7.5 0s5 5 7.5 0 3.7-4 5-2" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>',
 };
-const COLUMN_WEIGHT = { step: 1.0, run: 0.85, jump: 0.8, kick: 0.85, feetup: 2.0, touch: 1.35, ambient: 0.95, other: 1 };
+const COLUMN_WEIGHT = { step: 1.0, run: 0.7, jump: 1.0, kick: 0.8, feetup: 1.9, touch: 1.6, ambient: 0.8, other: 1 };
 const CUT_LONGER_THAN = 1.2; // seconds: longer one-shots restart instead of stacking
 
 unlockOnFirstGesture();
@@ -59,6 +59,8 @@ const rateOf = (entry) => entry.speed?.rate ?? 1;
 const isPlaying = (entry) => entry.voice && !entry.voice.ended;
 
 function stopEntry(entry) {
+  stopVoice(entry.introVoice, 0.15);
+  entry.introVoice = null;
   stopVoice(entry.voice, 0.15);
   entry.voice = null;
   entry.el.classList.remove('on');
@@ -67,7 +69,15 @@ function stopEntry(entry) {
 // Loops and start/stop sounds: press to start, press again to stop.
 function toggleVoice(entry, loop) {
   if (isPlaying(entry)) return stopEntry(entry);
-  const voice = play(entry.sounds[0].id, { loop, fadeIn: 0.02, rate: rateOf(entry) });
+  const rate = rateOf(entry);
+  let when = 0;
+  if (entry.intro) {
+    // Play the lead-in first and start the loop exactly when it ends.
+    const introId = entry.sounds[1].id;
+    entry.introVoice = play(introId, { rate });
+    when = ctx.currentTime + (getBuffer(introId)?.duration ?? 0) / rate;
+  }
+  const voice = play(entry.sounds[0].id, { loop, when, fadeIn: entry.intro ? 0 : 0.02, rate });
   if (!voice) return;
   entry.voice = voice;
   voice.onended = () => {
@@ -148,7 +158,7 @@ function makeSpeedGroup(entries) {
   entries.forEach((e) => (e.speed = group));
   group.set = (rate) => {
     group.rate = rate;
-    entries.forEach((e) => setRate(e.voice, rate));
+    entries.forEach((e) => { setRate(e.voice, rate); setRate(e.introVoice, rate); });
   };
   return group;
 }

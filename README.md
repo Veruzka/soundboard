@@ -20,7 +20,7 @@ Open the address it prints (http://localhost:5173). The first click or key press
   (circle, square, triangle, star, wave) and a key.
 - **∞ pads loop**: press once to start, again to stop.
 
-Ambiguous and Jungle rows (simplified):
+Ambiguous, Jungle and Superpowers rows (simplified):
 - **Step**: *Step* plays one step. *Step loop* (↻) repeats the step until pressed again.
   Set its pace with the Tempo slider (40–200 steps/min) or by tapping **Tap** along with the child's steps.
 - **Run**: one pad starts and stops the running loop. *Speed* makes it faster or slower (0.5×–2×, pitch follows).
@@ -32,9 +32,9 @@ Music row (unchanged):
 - **Feet-up slider**: drag it up as the feet rise and the rise sound plays forward with it.
   **↓ Down** resets it. The Kid A / Kid B switch picks the sound.
 
-Superpowers row (waiting for sounds):
-- Laid out like Jungle, with silent dashed pads. Put audio files in `public/sounds-by-action/4_superpowers/`
-  (naming guide in the README there) and reload; the real sounds replace the placeholders.
+Superpowers row (extra theme, not on the paper-board test):
+- Same layout as Jungle. Big pads use Jungle's shapes (step ●, jump ■, feet up ▲, point toes ★, take-off ∿).
+- **Run** plays `run.wav` (speeding up into super speed) and then carries on with the run loop until pressed again.
 
 **Stop all** (Esc) stops every sound, loop and demo.
 

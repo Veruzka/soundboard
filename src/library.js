@@ -16,7 +16,7 @@ const WORLD_META = {
   '1_ambiguous': { name: 'Ambiguous', board: 'Board 1', note: 'no name said', color: '#fff4c2' },
   '2_jungle': { name: 'Jungle', board: 'Board 2', note: '“These are jungle sounds.”', color: '#ffb547' },
   '3_music': { name: 'Music', board: 'Board 3', note: 'no name said', color: '#ff8fb8' },
-  '4_superpowers': { name: 'Superpowers', board: 'Board 4', note: 'sounds coming soon', color: '#8fd3ff' },
+  '4_superpowers': { name: 'Superpowers', board: 'Board 4', note: 'extra theme option', color: '#8fd3ff' },
 };
 
 // Rows that exist before their sounds do: shown as silent placeholder pads
@@ -30,6 +30,8 @@ export const SHAPES = ['circle', 'square', 'triangle', 'star', 'wave'];
 const MAIN = {
   '1_ambiguous': { 'step.wav': 'circle', 'jump.wav': 'square', 'take-off.wav': 'triangle', 'feet-up.wav': 'star', 'kick.wav': 'wave' },
   '2_jungle': { 'step.wav': 'circle', 'jump.wav': 'square', 'feet-up.wav': 'triangle', 'point-toes.wav': 'star', 'take-off.wav': 'wave' },
+  // Superpowers wasn't on the paper-board test; same shapes as Jungle so the row reads the same.
+  '4_superpowers': { 'step.wav': 'circle', 'jump.wav': 'square', 'feet-up.wav': 'triangle', 'point-toes.wav': 'star', 'take-off.wav': 'wave' },
   '3_music': { 'seq:step_kid-A': 'circle', 'jump.wav': 'square', 'seq:step_kid-B': 'triangle', 'touch-feet.wav': 'star', 'stand-together_start-beat.wav': 'wave' },
 };
 // Keyboard: one row of keys per world, one key per shape.
@@ -42,6 +44,10 @@ const HIDE = {
     'jungle_step_b', 'jungle_step_c', 'jungle_tiptoe_a', 'jungle_tiptoe_b', 'jungle_tiptoe_c',
     'jungle_run_rustle_a', 'jungle_run_rustle_b', 'jungle_run_rustle_c', 'jungle_run_start', 'jungle_run_stop',
     'jungle_land_medium', 'jungle_feetup_stop',
+  ],
+  '4_superpowers': [
+    'tiptoe', 'power_step_b', 'power_step_c', 'power_tiptoe_b', 'power_tiptoe_c',
+    'power_run_stop', 'power_run_spark_a', 'power_run_spark_b', 'power_run_spark_c', 'power_feetup_stop',
   ],
 };
 // How each row behaves. Rows not listed (Music) keep the original board.
@@ -57,10 +63,10 @@ const MODE = {
 const FORCE_LOOP = /stand-together/;
 
 function columnFor(name) {
-  if (/feet-?up|vine_swoosh/.test(name)) return 'feetup';
+  if (/feet-?up|vine_swoosh|swing-feet|hover/.test(name)) return 'feetup';
   if (/step|tiptoe/.test(name)) return 'step';
   if (/run/.test(name)) return 'run';
-  if (/jump|take-off|land/.test(name)) return 'jump';
+  if (/jump|take-off|land|hop/.test(name)) return 'jump';
   if (/kick/.test(name)) return 'kick';
   if (/touch|pose|point-toes|stand-together/.test(name)) return 'touch';
   if (/ambience|rain|twinkles|drone|backtrack/.test(name)) return 'ambient';
@@ -69,14 +75,14 @@ function columnFor(name) {
 
 function labelFor(base, column) {
   let s = base.replace(/\.[a-z0-9]+$/i, '').replace(/_loop$/, '');
-  s = s.replace(/^(tui|jungle|music)_/, '').replace(/^kid([AB])_/, 'kid $1 ');
+  s = s.replace(/^(tui|jungle|music|power)_/, '').replace(/^kid([AB])_/, 'kid $1 ');
   if (column === 'feetup') s = s.replace(/^feet-?up_?/, '').replace(/ feetup_?/, ' ') || 'feet up';
-  if (column === 'ambient') s = s.replace(/^ambience$/, 'jungle ambience').replace(/^backtrack_/, '');
+  if (column === 'ambient') s = s.replace(/^backtrack_/, '');
   s = s.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-const DEMO_WORLD = { tui: 'Ambiguous', jungle: 'Jungle', music: 'Music' };
+const DEMO_WORLD = { tui: 'Ambiguous', jungle: 'Jungle', music: 'Music', power: 'Superpowers' };
 function demoLabel(file) {
   const [world, ...rest] = file.replace(/\.[a-z0-9]+$/i, '').replace(/_demo$/, '').split('_');
   const name = DEMO_WORLD[world] ?? world;
@@ -118,12 +124,14 @@ export function buildBoard({ worlds, demos }) {
     const hide = new Set(HIDE[w.dir] ?? []);
     const cells = Object.fromEntries(COLUMNS.map((c) => [c.id, { pads: [], builds: [] }]));
     const sequences = new Map();
+    let runIntro = null; // run.wav: speeds up into the run loop
 
     for (const f of w.files) {
       const base = f.path.split('/').pop();
       const lower = base.toLowerCase();
       if (hide.has(lower.replace(/\.[a-z0-9]+$/, ''))) continue;
       const sound = { id: `${w.dir}/${f.path}`, url: f.url };
+      if (lower === 'run.wav' && mode.runSpeed) { runIntro = sound; continue; }
 
       // step_kid-A_1..5: one pad that plays the next number on each press.
       const seq = lower.match(/^(.*)_(\d+)\.[a-z0-9]+$/);
@@ -178,6 +186,12 @@ export function buildBoard({ worlds, demos }) {
       }
     }
     if (mode.runSpeed) cells.run.control = 'speed';
+    if (runIntro) {
+      const loop = cells.run.pads.find((p) => p.kind === 'loop');
+      // One button: the speed-up plays first, then the loop carries on.
+      if (loop) Object.assign(loop, { sounds: [loop.sounds[0], runIntro], intro: true, label: 'Run', sub: 'builds up' });
+      else cells.run.pads.push({ kind: 'toggle', sounds: [runIntro], label: 'Run', main: false });
+    }
     if (mode.feetupSpeed) cells.feetup.control = 'vspeed';
     // Keyboard keys for the main sounds.
     for (const cell of Object.values(cells)) {

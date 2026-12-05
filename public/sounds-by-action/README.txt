@@ -25,3 +25,8 @@ BOARD 3  (3_music)      no name said
 
 more_sounds/  every other sound for that world (not on the board).
 demos/        full sensor demos (listening only).
+
+4_superpowers  (not on the soundboard test; extra theme option)
+  step, tiptoe, jump, small-hop, run, take-off, kick, feet-up,
+  swing-feet, point-toes, touch-feet, hold-a-pose
+  run.wav = speeding up into super speed (power_run_loop.wav in more_sounds keeps it going)
