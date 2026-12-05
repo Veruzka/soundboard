@@ -5,7 +5,7 @@ export const master = ctx.createGain();
 master.connect(ctx.destination);
 
 const buffers = new Map(); // id -> AudioBuffer
-const voices = new Map(); // id -> Set of playing {src, gain}
+const voices = new Set(); // every playing voice
 
 // Browsers keep audio locked until a user gesture; resume on the first one.
 export function unlockOnFirstGesture() {
@@ -14,7 +14,9 @@ export function unlockOnFirstGesture() {
 }
 
 export async function load(sound) {
+  if (buffers.has(sound.id)) return buffers.get(sound.id);
   const res = await fetch(sound.url);
+  if (!res.ok) throw new Error(`${res.status} ${sound.url}`);
   const buf = await ctx.decodeAudioData(await res.arrayBuffer());
   buffers.set(sound.id, buf);
   return buf;
@@ -23,40 +25,55 @@ export async function load(sound) {
 export const getBuffer = (id) => buffers.get(id);
 
 /**
- * Play a sound. `when` is an AudioContext time (for the scheduler); default now.
- * `retrigger`: 'overlap' lets copies stack (footsteps); 'cut' stops the previous copy.
+ * Start a sound and return its voice (pass it to stopVoice).
+ * when: AudioContext time (default now) · offset: seconds into the file
+ * loop: repeat seamlessly · fadeIn: seconds · rate: playback speed
  */
-export function play(id, { when = 0, retrigger = 'overlap', volume = 1, rate = 1 } = {}) {
+export function play(id, { when = 0, offset = 0, loop = false, fadeIn = 0, rate = 1, volume = 1 } = {}) {
   const buf = buffers.get(id);
   if (!buf) return null;
-  if (retrigger === 'cut') stop(id, when);
+  const t = Math.max(when, ctx.currentTime);
 
   const src = ctx.createBufferSource();
   src.buffer = buf;
+  src.loop = loop;
   src.playbackRate.value = rate;
   const gain = ctx.createGain();
-  gain.gain.value = volume;
+  if (fadeIn > 0) {
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + fadeIn);
+  } else {
+    gain.gain.value = volume;
+  }
   src.connect(gain).connect(master);
 
-  const voice = { src, gain };
-  if (!voices.has(id)) voices.set(id, new Set());
-  voices.get(id).add(voice);
-  src.onended = () => voices.get(id)?.delete(voice);
-  src.start(when || ctx.currentTime);
+  const voice = { id, src, gain, ended: false };
+  voices.add(voice);
+  src.onended = () => {
+    voice.ended = true;
+    voices.delete(voice);
+    voice.onended?.();
+  };
+  src.start(t, Math.min(offset, buf.duration - 0.001));
   return voice;
 }
 
 // Short fade instead of a hard stop, so there is no click.
-export function stop(id, when = 0) {
-  const t = Math.max(when, ctx.currentTime);
-  for (const { src, gain } of voices.get(id) ?? []) {
-    gain.gain.setTargetAtTime(0, t, 0.01);
-    try { src.stop(t + 0.06); } catch {}
-  }
+export function stopVoice(voice, fade = 0.04) {
+  if (!voice || voice.ended) return;
+  const t = ctx.currentTime;
+  voice.gain.gain.cancelScheduledValues(t);
+  voice.gain.gain.setValueAtTime(voice.gain.gain.value, t);
+  voice.gain.gain.linearRampToValueAtTime(0, t + fade);
+  try { voice.src.stop(t + fade + 0.01); } catch {}
+}
+
+export function stopSound(id) {
+  for (const v of voices) if (v.id === id) stopVoice(v);
 }
 
 export function stopAll() {
-  for (const id of voices.keys()) stop(id);
+  for (const v of voices) stopVoice(v, 0.08);
 }
 
 export function setMasterVolume(v) {
