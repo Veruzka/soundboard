@@ -5,6 +5,8 @@ and the researcher plays a sound for each movement as it happens.
 
 ## Run it
 
+Online: **https://veruzka.github.io/soundboard/**. It is published to GitHub Pages automatically on every push to `main` (see `.github/workflows/pages.yml`).
+
 ```
 npm install
 npm run dev
