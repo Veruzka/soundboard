@@ -38,6 +38,21 @@ Superpowers row (extra theme, not on the paper-board test):
 
 **Stop all** (Esc) stops every sound, loop and demo.
 
+## Song mode
+
+The **Field sounds | Song** switch at the top swaps the whole board. Song mode hides every field sound and shows the demo song from our teammate's sampler, [Music Sampling Shoes](https://github.com/cassiusp-beep/tui-music-sampling-shoes), split into its parts. These pads are not tied to movements. Switching stops all sounds, and the board remembers the last mode.
+
+| Row | Loop (key) | Single sounds |
+|---|---|---|
+| Drums | Drums (1) | Kick, Snare, Hi-hat |
+| Bass | Bass (2) | A, F, C, G |
+| Vocals | Vocals (3) | Notes A, B, C, D, E, G |
+| Chords | Chords (4) | Am, F, C, G |
+
+- The 4 loops are 8 s long (4 bars at 120 bpm) and stay in time. A loop started later joins at the same spot as the ones already playing.
+- The files are in `public/song/`. They were recorded from the teammate's own synthesis code with `tools/render-song.html`: open it with `npm run dev` at `/tools/render-song.html` and press **Render all**.
+- **Using a real song instead:** split it locally and for free with Demucs, `uvx demucs -n htdemucs song.mp3`. Then save `drums.wav`, `bass.wav`, `vocals.wav` and `other.wav` as `drums_loop.wav`, `bass_loop.wav`, `vocals_loop.wav` and `chords_loop.wav` in `public/song/`. Trim them to the same length first, so they stay in sync, and set `SONG_LOOP_SECONDS` in `src/song.js` to that length.
+
 ## Keys
 
 | World | ● | ■ | ▲ | ★ | ∿ |

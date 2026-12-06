@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Render song sounds</title>
+<style>body{font:15px system-ui;margin:2rem;max-width:40rem} a{display:block;margin:.15rem 0}</style>
+</head>
+<body>
+<h1>Song sounds</h1>
+<p>Records the demo song from the teammate's sampler as separate WAV files for <code>public/song/</code>.
+Open with <code>npm run dev</code> at <code>/tools/render-song.html</code>, press the button, save the files.</p>
+<button id="go">Render all</button>
+<div id="out"></div>
+<script>
+// Synthesis copied from the "Music Sampling Shoes" sampler by our teammate:
+// https://github.com/cassiusp-beep/tui-music-sampling-shoes (sampler/index.html, buildDemo)
+// Same sounds, same notes; the parts and single hits are rendered one at a time.
+const SR = 44100, BPM = 120, BEAT = 60 / BPM, BARS = 4, LEN = BARS * 4 * BEAT;
+const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
+function noiseBuf(oc){ const b = oc.createBuffer(1, oc.sampleRate*0.5, oc.sampleRate); const d = b.getChannelData(0); for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1; return b; }
+function env(oc, node, t, vol, a, dur){ const g = oc.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+a); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); node.connect(g); g.connect(oc.destination); return g; }
+function tone(oc, type, f, t, dur, vol, cut){ const o = oc.createOscillator(); o.type = type; o.frequency.value = f; const lp = oc.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value = cut; o.connect(lp); env(oc, lp, t, vol, 0.01, dur); o.start(t); o.stop(t+dur+0.05); return o; }
+function hit(oc, nb, t, type, freq, dur, vol){ const s = oc.createBufferSource(); s.buffer = nb; const f = oc.createBiquadFilter(); f.type = type; f.frequency.value = freq; s.connect(f); env(oc, f, t, vol, 0.002, dur); s.start(t); s.stop(t+dur+0.05); }
+async function render(seconds, fn){ const oc = new OfflineAudioContext(2, Math.round(SR*seconds), SR); fn(oc); return oc.startRendering(); }
+
+const chords = { Am: [57,60,64], F: [53,57,60], C: [60,64,67], G: [55,59,62] };
+const CHORD_ORDER = ['Am', 'F', 'C', 'G'];
+const roots = [45, 41, 48, 43];
+const lead = [76,74,72,69, 72,74,76,79, 76,74,72,74, 71,72,74,76];
+
+// One drum hit at time t.
+const kick = (oc, t) => { const o = oc.createOscillator(); o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(42,t+0.12); env(oc,o,t,0.9,0.003,0.35); o.start(t); o.stop(t+0.4); };
+const snare = (oc, nb, t) => hit(oc,nb,t,'bandpass',1800,0.18,0.5);
+const hihat = (oc, nb, t, vol = 0.18) => hit(oc,nb,t,'highpass',8000,0.04,vol);
+const bassNote = (oc, m, t) => { tone(oc,'sine',midi(m-12),t,BEAT*0.85,0.75,400); tone(oc,'triangle',midi(m),t,BEAT*0.85,0.45,600); };
+const leadNote = (oc, m, t) => { const o = tone(oc,'square',midi(m),t,BEAT*0.9,0.4,2600); const lfo = oc.createOscillator(); lfo.frequency.value = 5.5; const lg = oc.createGain(); lg.gain.value = 6; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); lfo.stop(t+BEAT); };
+const chord = (oc, notes, t) => notes.forEach((m) => { const o = oc.createOscillator(); o.type='triangle'; o.frequency.value = midi(m); const g = oc.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(0.18,t+0.3); g.gain.linearRampToValueAtTime(0.0001,t+4*BEAT); o.connect(g); g.connect(oc.destination); o.start(t); o.stop(t+4*BEAT+0.05); });
+
+const NOTE = { 69: 'A', 71: 'B', 72: 'C', 74: 'D', 76: 'E', 79: 'G' };
+const ROOT = { 45: 'A', 41: 'F', 48: 'C', 43: 'G' };
+
+const SOUNDS = {
+  // The 4 parts, exactly as in the sampler (8 s, loop seamlessly).
+  drums_loop: () => render(LEN, (oc) => { const nb = noiseBuf(oc);
+    for (let b = 0; b < BARS*4; b++) { const t = b*BEAT; kick(oc, t); if (b%2===1) snare(oc, nb, t); hihat(oc, nb, t); hihat(oc, nb, t+BEAT/2, 0.12); } }),
+  bass_loop: () => render(LEN, (oc) => { for (let bar=0;bar<BARS;bar++) for (let q=0;q<4;q++) bassNote(oc, roots[bar] + (q===3 ? 7 : 0), (bar*4+q)*BEAT); }),
+  vocals_loop: () => render(LEN, (oc) => lead.forEach((m, i) => leadNote(oc, m, i*BEAT))),
+  chords_loop: () => render(LEN, (oc) => CHORD_ORDER.forEach((c, bar) => chord(oc, chords[c], bar*4*BEAT))),
+  // Single hits and notes.
+  kick: () => render(0.45, (oc) => kick(oc, 0)),
+  snare: () => render(0.3, (oc) => snare(oc, noiseBuf(oc), 0)),
+  hihat: () => render(0.12, (oc) => hihat(oc, noiseBuf(oc), 0)),
+  ...Object.fromEntries(Object.entries(ROOT).map(([m, n]) => [`bass_${n}`, () => render(BEAT + 0.1, (oc) => bassNote(oc, +m, 0))])),
+  ...Object.fromEntries(CHORD_ORDER.map((c) => [`chord_${c}`, () => render(4*BEAT + 0.1, (oc) => chord(oc, chords[c], 0))])),
+  ...Object.fromEntries(Object.entries(NOTE).map(([m, n]) => [`lead_${n}`, () => render(BEAT + 0.1, (oc) => leadNote(oc, +m, 0))])),
+};
+
+// 16-bit stereo WAV, peak set to -1 dBFS so nothing clips.
+function toWav(buf) {
+  const ch = [0, 1].map((c) => buf.getChannelData(Math.min(c, buf.numberOfChannels - 1)));
+  let peak = 0;
+  for (const d of ch) for (const v of d) peak = Math.max(peak, Math.abs(v));
+  const g = peak ? 0.891 / peak : 1;
+  const n = buf.length, view = new DataView(new ArrayBuffer(44 + n * 4));
+  const str = (o, s) => [...s].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); view.setUint32(4, 36 + n * 4, true); str(8, 'WAVE'); str(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 2, true);
+  view.setUint32(24, SR, true); view.setUint32(28, SR * 4, true); view.setUint16(32, 4, true); view.setUint16(34, 16, true);
+  str(36, 'data'); view.setUint32(40, n * 4, true);
+  for (let i = 0, o = 44; i < n; i++) for (const d of ch) { view.setInt16(o, Math.round(Math.max(-1, Math.min(1, d[i] * g)) * 32767), true); o += 2; }
+  return view.buffer;
+}
+
+// Returns { name: base64 WAV } (used by the Playwright script that saves the files).
+window.renderAll = async () => {
+  const out = {};
+  for (const [name, fn] of Object.entries(SOUNDS)) {
+    const bytes = new Uint8Array(toWav(await fn()));
+    let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    out[name] = btoa(s);
+  }
+  return out;
+};
+
+document.getElementById('go').onclick = async () => {
+  const box = document.getElementById('out'); box.textContent = '';
+  for (const [name, fn] of Object.entries(SOUNDS)) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([toWav(await fn())], { type: 'audio/wav' }));
+    a.download = `${name}.wav`; a.textContent = `${name}.wav`;
+    box.append(a);
+  }
+};
+</script>
+</body>
+</html>

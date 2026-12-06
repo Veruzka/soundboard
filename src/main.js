@@ -3,6 +3,7 @@ import { ctx, load, loudnessInfo, play, stopVoice, stopSound, stopAll as stopAll
 import { Repeater, atAudioTime, createTapTempo } from './scheduler.js';
 import { Scrubber } from './feetup.js';
 import { buildBoard } from './library.js';
+import { SONG_ROWS, SONG_LOOP_SECONDS } from './song.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -35,6 +36,10 @@ const keyMap = new Map(); // key -> pad entry
 const scrubbers = []; // feet-up sliders
 const demoAudios = [];
 const steploops = []; // step-loop pads (each has its own Repeater)
+const songEntries = []; // Song mode pads
+const songKeyMap = new Map();
+let mode = 'field'; // 'field' | 'song'
+let songClock = null; // when the synced song loops started (audio time)
 
 // ---------- triggering ----------
 function flash(node, color) {
@@ -82,7 +87,13 @@ function toggleVoice(entry, loop) {
     entry.introVoice = play(introId, { rate });
     when = ctx.currentTime + (getBuffer(introId)?.duration ?? 0) / rate;
   }
-  const voice = play(entry.sounds[0].id, { loop, when, fadeIn: entry.intro ? 0 : 0.02, rate });
+  let offset = 0;
+  if (entry.sync) {
+    // Song loops share one clock: a loop started later joins at the same spot.
+    if (!songEntries.some((e) => e.sync && isPlaying(e))) songClock = ctx.currentTime;
+    offset = (ctx.currentTime - songClock) % SONG_LOOP_SECONDS;
+  }
+  const voice = play(entry.sounds[0].id, { loop, when, offset, fadeIn: entry.intro ? 0 : 0.02, rate });
   if (!voice) return;
   entry.voice = voice;
   voice.onended = () => {
@@ -117,7 +128,7 @@ function press(entry) {
 function stopEverything() {
   steploops.forEach((e) => e.repeater.stop());
   stopAllAudio();
-  for (const e of entries) {
+  for (const e of [...entries, ...songEntries]) {
     e.voice = null;
     e.el.classList.remove('on');
   }
@@ -126,7 +137,7 @@ function stopEverything() {
 }
 
 // ---------- rendering ----------
-function renderPad(pad, row) {
+function renderPad(pad, row, list = entries, keys = keyMap) {
   const entry = { ...pad, color: row.color, label: pad.label, next: 0, voice: null, loading: true };
   const node = el('button', `pad ${pad.main ? 'main' : 'small'} ${pad.kind} loading${pad.placeholder ? ' placeholder' : ''}`);
   node.type = 'button';
@@ -135,7 +146,7 @@ function renderPad(pad, row) {
   node.title = title;
   node.setAttribute('aria-label', title);
   node.innerHTML = `
-    <span class="disc">${pad.shape ? GLYPH[pad.shape] : ''}${pad.kind === 'loop' ? '<b class="loop-mark">∞</b>' : ''}${pad.kind === 'steploop' ? '<b class="loop-mark">↻</b>' : ''}${pad.key ? `<kbd>${pad.key.toUpperCase()}</kbd>` : ''}</span>
+    <span class="disc">${pad.shape ? GLYPH[pad.shape] : ''}${pad.text ? `<b class="note">${pad.text}</b>` : ''}${pad.kind === 'loop' ? '<b class="loop-mark">∞</b>' : ''}${pad.kind === 'steploop' ? '<b class="loop-mark">↻</b>' : ''}${pad.key ? `<kbd>${pad.key.toUpperCase()}</kbd>` : ''}</span>
     <span class="label">${pad.label}${pad.sub ? `<small>${pad.sub}</small>` : ''}</span>`;
   entry.el = node;
   entry.subEl = node.querySelector('small');
@@ -152,8 +163,8 @@ function renderPad(pad, row) {
     });
     steploops.push(entry);
   }
-  entries.push(entry);
-  if (pad.key) keyMap.set(pad.key, entry);
+  list.push(entry);
+  if (pad.key) keys.set(pad.key, entry);
   return entry;
 }
 
@@ -376,6 +387,58 @@ function renderDemos(demos) {
   }
 }
 
+// ---------- Song mode ----------
+function renderSongBoard() {
+  const grid = $('#song-board');
+  for (const row of SONG_ROWS) {
+    grid.append(el('div', 'rowhead', `
+      <span class="led" style="--world:${row.color}"></span>
+      <div><h3>${row.name}</h3><span>${row.board}</span></div>`));
+    const cell = el('div', 'cell song-cell');
+    const pads = el('div', 'pads');
+    row.pads.forEach((p) => pads.append(renderPad(p, row, songEntries, songKeyMap).el));
+    cell.append(pads);
+    grid.append(cell);
+  }
+}
+
+let songLoaded = null;
+function loadSong() {
+  songLoaded ??= (async () => {
+    $('#status').textContent = 'Loading song…';
+    let failed = 0;
+    await Promise.all(songEntries.map(async (e) => {
+      await load(e.sounds[0], e.kind === 'loop' ? TARGET_DB.loop : TARGET_DB.action).catch((err) => { failed++; console.warn(err); });
+      e.loading = false;
+      e.el.classList.remove('loading');
+      if (!getBuffer(e.sounds[0].id)) e.el.classList.add('error');
+    }));
+    return failed ? `${failed} song sound(s) failed to load, see console` : `${songEntries.length} song pads ready`;
+  })();
+  return songLoaded;
+}
+
+let fieldStatus = 'Loading…';
+async function setMode(next) {
+  if (next === mode && document.body.dataset.mode) return;
+  if (document.body.dataset.mode) stopEverything();
+  mode = next;
+  document.body.dataset.mode = mode;
+  localStorage.setItem('soundboard-mode', mode);
+  $('#board').hidden = mode !== 'field';
+  if ($('#demos')) $('#demos').hidden = mode !== 'field';
+  $('#song-board').hidden = mode !== 'song';
+  document.querySelectorAll('.mode-switch button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+  const status = $('#status');
+  if (mode === 'song') {
+    const text = await loadSong();
+    if (mode === 'song') { status.textContent = text; status.classList.toggle('ready', !/failed/.test(text)); }
+  } else {
+    status.textContent = fieldStatus;
+    status.classList.toggle('ready', !/failed|Loading/.test(fieldStatus));
+  }
+}
+
 // ---------- loading ----------
 async function loadAll() {
   const status = $('#status');
@@ -383,7 +446,8 @@ async function loadAll() {
   const total = entries.reduce((n, e) => n + e.sounds.length, 0) + builds.length;
   let done = 0;
   let failed = 0;
-  const tick = () => (status.textContent = `Loading sounds ${done}/${total}…`);
+  const show = (text) => { fieldStatus = text; if (mode === 'field') status.textContent = text; };
+  const tick = () => show(`Loading sounds ${done}/${total}…`);
   tick();
   const one = (s, target) => load(s, target).catch((err) => { failed++; console.warn(err); }).finally(() => { done++; tick(); });
 
@@ -397,15 +461,17 @@ async function loadAll() {
     ...builds.map((s) => one(s, TARGET_DB.action)),
   ]);
   const empty = entries.filter((e) => e.placeholder).length;
-  status.textContent = failed
+  show(failed
     ? `${failed} sound(s) failed to load, see console`
-    : `${entries.length - empty} pads ready${empty ? ` · ${empty} waiting for sounds` : ''}`;
-  status.classList.toggle('ready', !failed);
+    : `${entries.length - empty} pads ready${empty ? ` · ${empty} waiting for sounds` : ''}`);
+  if (mode === 'field') status.classList.toggle('ready', !failed);
 }
 
 // ---------- controls ----------
 $('#stop-all').addEventListener('pointerdown', stopEverything);
 $('#volume').addEventListener('input', (e) => setMasterVolume(+e.target.value));
+document.querySelectorAll('.mode-switch button').forEach((b) => b.addEventListener('pointerdown', () => setMode(b.dataset.mode)));
+document.querySelectorAll('.mode-switch button').forEach((b) => b.addEventListener('click', (e) => e.detail === 0 && setMode(b.dataset.mode)));
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -413,7 +479,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'escape') return stopEverything();
   if (e.repeat) return;
-  const entry = keyMap.get(k);
+  const entry = (mode === 'song' ? songKeyMap : keyMap).get(k);
   if (entry) { e.preventDefault(); press(entry); }
 });
 
@@ -428,6 +494,8 @@ async function init() {
   boardData = buildBoard(await res.json());
   renderBoard(boardData);
   renderDemos(boardData.demos);
+  renderSongBoard();
+  setMode(localStorage.getItem('soundboard-mode') === 'song' ? 'song' : 'field');
   loadAll();
 }
 init();

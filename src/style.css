@@ -319,3 +319,29 @@ body.repeat-mode .pad.sequence .disc::after {
   .pad.main { width: calc(var(--main) + 12px); }
   .label { font-size: 10.5px; }
 }
+
+/* ---------- mode switch (Field sounds | Song) ---------- */
+.mode-switch { display: flex; padding: 3px; gap: 3px; border-radius: 7px; background: #1d221b; box-shadow: inset 0 1px 3px #000, 0 1px 0 var(--line-hi); }
+.mode-switch button {
+  border: 0; border-radius: 5px; padding: 6px 12px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  background: transparent; color: #c9d3c2;
+}
+.mode-switch button[aria-pressed="true"] { background: linear-gradient(#f3f3ef, #d4d7cf); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+[hidden] { display: none !important; }
+
+/* ---------- Song board: rows of parts, no movement columns ---------- */
+.song-board { grid-template-columns: var(--label-w) minmax(0, 1fr); margin-top: 10px; }
+.song-board .rowhead { align-items: center; padding: 16px 8px 14px 4px; }
+.song-board .cell { display: flex; align-items: center; padding: 14px 14px 10px; }
+.song-board .pads { gap: 10px 14px; align-items: center; }
+.song-board { --main: clamp(60px, 8vh, 84px); }
+.song-board .pad.main { width: calc(var(--main) + 26px); }
+.song-board .pad.loop { margin-right: 22px; }
+.song-board .pad.loop .disc { width: calc(var(--main) * 1.18); height: calc(var(--main) * 1.18); }
+.song-board .pad.loop { width: calc(var(--main) * 1.18 + 26px); }
+.song-board .pad.main .loop-mark { font-size: 14px; width: 22px; height: 22px; line-height: 21px; }
+.song-board .label { font-size: 13px; }
+.disc .note { font: 800 clamp(16px, 2.4vh, 22px)/1 "Helvetica Neue", sans-serif; color: #1c1f1a; }
+.song-board .pad.loop .disc .loop-mark { position: static; width: auto; height: auto; background: none; box-shadow: none; font-size: clamp(22px, 3.4vh, 30px); }
+.song-board .pad.loop.on .disc { box-shadow: inset 0 0 0 5px #1c1f1a, 0 0 0 3px var(--world), 0 0 18px 6px var(--world); }
